@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% set active_page = 'home' %}
+
+{% block title %}Dashboard - IoT Honeypot{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h2>Dashboard Overview</h2>
+    <div class="header-actions">
+        <button class="btn btn-secondary" onclick="refreshData()">
+            🔄 Refresh
+        </button>
+    </div>
+</div>
+
+<!-- Stats Grid -->
+<div class="stats-grid">
+    <div class="stat-card cyan">
+        <div class="stat-label">Total Attacks</div>
+        <div class="stat-value" id="total-attacks">-</div>
+    </div>
+    <div class="stat-card green">
+        <div class="stat-label">Credentials Captured</div>
+        <div class="stat-value" id="total-credentials">-</div>
+    </div>
+    <div class="stat-card orange">
+        <div class="stat-label">Active Sessions</div>
+        <div class="stat-value" id="total-sessions">-</div>
+    </div>
+    <div class="stat-card purple">
+        <div class="stat-label">Unique IPs</div>
+        <div class="stat-value" id="unique-ips">-</div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <!-- Attack Timeline -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Attack Timeline (24h)</h3>
+        </div>
+        <div class="chart-container">
+            <canvas id="timeline-chart"></canvas>
+        </div>
+    </div>
+    
+    <!-- Attacks by Protocol -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Attacks by Protocol</h3>
+        </div>
+        <div class="chart-container">
+            <canvas id="protocol-chart"></canvas>
+        </div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <!-- Top Attackers -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Top Attacking IPs</h3>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>IP Address</th>
+                        <th>Attacks</th>
+                        <th>Country</th>
+                    </tr>
+                </thead>
+                <tbody id="top-ips-table">
+                    <tr><td colspan="3" style="text-align: center;">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Top Credentials -->
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Top Captured Credentials</h3>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Password</th>
+                        <th>Count</th>
+                    </tr>
+                </thead>
+                <tbody id="top-creds-table">
+                    <tr><td colspan="3" style="text-align: center;">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Attacks -->
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Recent Attacks</h3>
+        <a href="/attacks" class="btn btn-secondary">View All →</a>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Source IP</th>
+                    <th>Protocol</th>
+                    <th>Attack Type</th>
+                    <th>Country</th>
+                </tr>
+            </thead>
+            <tbody id="recent-attacks-table">
+                <tr><td colspan="5" style="text-align: center;">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let timelineChart = null;
+let protocolChart = null;
+
+async function refreshData() {
+    await Promise.all([
+        loadStats(),
+        loadTimeline(),
+        loadProtocolChart(),
+        loadRecentAttacks()
+    ]);
+}
+
+async function loadStats() {
+    try {
+        const response = await fetch('/api/stats');
+        const data = await response.json();
+        
+        document.getElementById('total-attacks').textContent = data.total_attacks || 0;
+        document.getElementById('total-credentials').textContent = data.total_credentials || 0;
+        document.getElementById('total-sessions').textContent = data.total_sessions || 0;
+        document.getElementById('unique-ips').textContent = Object.keys(data.top_source_ips || {}).length;
+        
+        // Update top IPs table
+        const topIps = Object.entries(data.top_source_ips || {}).slice(0, 5);
+        const ipsHtml = topIps.length > 0 
+            ? topIps.map(([ip, count]) => `
+                <tr>
+                    <td class="mono">${ip}</td>
+                    <td>${count}</td>
+                    <td>-</td>
+                </tr>
+            `).join('')
+            : '<tr><td colspan="3" style="text-align: center;">No data</td></tr>';
+        document.getElementById('top-ips-table').innerHTML = ipsHtml;
+        
+        // Update top credentials table
+        const topUsers = Object.entries(data.top_usernames || {}).slice(0, 5);
+        const topPass = Object.entries(data.top_passwords || {}).slice(0, 5);
+        let credsHtml = '';
+        for (let i = 0; i < Math.max(topUsers.length, topPass.length) && i < 5; i++) {
+            const user = topUsers[i] || ['-', 0];
+            const pass = topPass[i] || ['-', 0];
+            credsHtml += `
+                <tr>
+                    <td class="mono">${user[0]}</td>
+                    <td class="mono">${pass[0]}</td>
+                    <td>${user[1]}</td>
+                </tr>
+            `;
+        }
+        document.getElementById('top-creds-table').innerHTML = credsHtml || '<tr><td colspan="3" style="text-align: center;">No data</td></tr>';
+        
+        // Update protocol chart
+        if (protocolChart) {
+            const protocols = data.attacks_by_protocol || {};
+            protocolChart.data.labels = Object.keys(protocols);
+            protocolChart.data.datasets[0].data = Object.values(protocols);
+            protocolChart.update();
+        }
+    } catch (e) {
+        console.error('Error loading stats:', e);
+    }
+}
+
+async function loadTimeline() {
+    try {
+        const response = await fetch('/api/timeline?hours=24');
+        const data = await response.json();
+        
+        if (timelineChart) {
+            const timeline = data.timeline || [];
+            timelineChart.data.labels = timeline.map(t => t.hour ? t.hour.split(' ')[1] : '');
+            timelineChart.data.datasets[0].data = timeline.map(t => t.count);
+            timelineChart.update();
+        }
+    } catch (e) {
+        console.error('Error loading timeline:', e);
+    }
+}
+
+async function loadProtocolChart() {
+    // Protocol data loaded with stats
+}
+
+async function loadRecentAttacks() {
+    try {
+        const response = await fetch('/api/attacks?limit=10');
+        const data = await response.json();
+        
+        const attacks = data.attacks || [];
+        const html = attacks.length > 0
+            ? attacks.map(a => `
+                <tr>
+                    <td>${a.timestamp || '-'}</td>
+                    <td class="mono">${a.source_ip || '-'}</td>
+                    <td><span class="badge badge-cyan">${a.protocol || '-'}</span></td>
+                    <td>${a.attack_type || '-'}</td>
+                    <td>${a.country || '-'}</td>
+                </tr>
+            `).join('')
+            : '<tr><td colspan="5" style="text-align: center;">No attacks recorded yet</td></tr>';
+        
+        document.getElementById('recent-attacks-table').innerHTML = html;
+    } catch (e) {
+        console.error('Error loading attacks:', e);
+    }
+}
+
+// Initialize charts
+document.addEventListener('DOMContentLoaded', function() {
+    // Timeline chart
+    const timelineCtx = document.getElementById('timeline-chart').getContext('2d');
+    timelineChart = new Chart(timelineCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Attacks',
+                data: [],
+                borderColor: '#00d4ff',
+                backgroundColor: 'rgba(0, 212, 255, 0.1)',
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                x: { 
+                    grid: { color: '#2a3a50' },
+                    ticks: { color: '#8b9ab5' }
+                },
+                y: { 
+                    grid: { color: '#2a3a50' },
+                    ticks: { color: '#8b9ab5' }
+                }
+            }
+        }
+    });
+    
+    // Protocol chart
+    const protocolCtx = document.getElementById('protocol-chart').getContext('2d');
+    protocolChart = new Chart(protocolCtx, {
+        type: 'doughnut',
+        data: {
+            labels: [],
+            datasets: [{
+                data: [],
+                backgroundColor: [
+                    '#00d4ff',
+                    '#00ff88',
+                    '#ffa502',
+                    '#ff4757',
+                    '#a855f7'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'right',
+                    labels: { color: '#8b9ab5' }
+                }
+            }
+        }
+    });
+    
+    // Initial data load
+    refreshData();
+});
+</script>
+{% endblock %}
+

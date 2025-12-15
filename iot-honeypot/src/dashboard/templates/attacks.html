@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% set active_page = 'attacks' %}
+
+{% block title %}Attacks - IoT Honeypot{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h2>Attack Log</h2>
+    <div class="header-actions">
+        <select id="protocol-filter" class="btn btn-secondary" onchange="filterByProtocol()">
+            <option value="">All Protocols</option>
+            <option value="http">HTTP</option>
+            <option value="telnet">Telnet</option>
+            <option value="ssh">SSH</option>
+            <option value="mqtt">MQTT</option>
+            <option value="coap">CoAP</option>
+        </select>
+        <button class="btn btn-secondary" onclick="refreshData()">🔄 Refresh</button>
+        <a href="/api/export/csv/attacks" class="btn btn-primary">📥 Export CSV</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Source IP</th>
+                    <th>Port</th>
+                    <th>Protocol</th>
+                    <th>Device Type</th>
+                    <th>Attack Type</th>
+                    <th>Country</th>
+                    <th>City</th>
+                    <th>Payload</th>
+                </tr>
+            </thead>
+            <tbody id="attacks-table">
+                <tr><td colspan="9" style="text-align: center;">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-color);">
+        <span id="showing-info" style="color: var(--text-muted); font-size: 13px;">Showing 0 attacks</span>
+        <div style="display: flex; gap: 10px;">
+            <button class="btn btn-secondary" id="prev-btn" onclick="prevPage()" disabled>← Previous</button>
+            <button class="btn btn-secondary" id="next-btn" onclick="nextPage()">Next →</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 0;
+const pageSize = 50;
+let currentProtocol = '';
+
+async function loadAttacks() {
+    try {
+        const offset = currentPage * pageSize;
+        let url = `/api/attacks?limit=${pageSize}&offset=${offset}`;
+        if (currentProtocol) {
+            url += `&protocol=${currentProtocol}`;
+        }
+        
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        const attacks = data.attacks || [];
+        const html = attacks.length > 0
+            ? attacks.map(a => `
+                <tr>
+                    <td style="white-space: nowrap;">${a.timestamp || '-'}</td>
+                    <td class="mono">${a.source_ip || '-'}</td>
+                    <td>${a.source_port || '-'}</td>
+                    <td><span class="badge badge-cyan">${(a.protocol || '-').toUpperCase()}</span></td>
+                    <td>${a.device_type || '-'}</td>
+                    <td><span class="badge badge-orange">${a.attack_type || '-'}</span></td>
+                    <td>${a.country || '-'}</td>
+                    <td>${a.city || '-'}</td>
+                    <td class="mono" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${(a.payload || '').replace(/"/g, '&quot;')}">${a.payload || '-'}</td>
+                </tr>
+            `).join('')
+            : '<tr><td colspan="9" style="text-align: center;">No attacks recorded</td></tr>';
+        
+        document.getElementById('attacks-table').innerHTML = html;
+        document.getElementById('showing-info').textContent = `Showing ${attacks.length} attacks (page ${currentPage + 1})`;
+        
+        document.getElementById('prev-btn').disabled = currentPage === 0;
+        document.getElementById('next-btn').disabled = attacks.length < pageSize;
+    } catch (e) {
+        console.error('Error loading attacks:', e);
+    }
+}
+
+function filterByProtocol() {
+    currentProtocol = document.getElementById('protocol-filter').value;
+    currentPage = 0;
+    loadAttacks();
+}
+
+function prevPage() {
+    if (currentPage > 0) {
+        currentPage--;
+        loadAttacks();
+    }
+}
+
+function nextPage() {
+    currentPage++;
+    loadAttacks();
+}
+
+function refreshData() {
+    loadAttacks();
+}
+
+document.addEventListener('DOMContentLoaded', loadAttacks);
+</script>
+{% endblock %}
+

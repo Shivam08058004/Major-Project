@@ -1,0 +1,727 @@
+{% extends "base.html" %}
+
+{% block title %}Attack Geolocation Map - IoT Honeypot{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
+<style>
+    .map-container {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+        height: calc(100vh - 120px);
+    }
+    
+    .map-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+    
+    .map-title {
+        font-size: 1.5rem;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    
+    .map-actions {
+        display: flex;
+        gap: 0.75rem;
+    }
+    
+    .map-btn {
+        padding: 0.5rem 1rem;
+        border: none;
+        border-radius: 8px;
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    .map-btn-primary {
+        background: var(--accent-gradient);
+        color: white;
+    }
+    
+    .map-btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+    }
+    
+    .map-btn-secondary {
+        background: var(--bg-tertiary);
+        color: var(--text-primary);
+        border: 1px solid var(--border-color);
+    }
+    
+    .map-btn-secondary:hover {
+        background: var(--bg-secondary);
+    }
+    
+    .map-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+    }
+    
+    .stat-card {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+    
+    .stat-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+    }
+    
+    .stat-icon.locations { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+    .stat-icon.attacks { background: linear-gradient(135deg, #ef4444, #f97316); }
+    .stat-icon.countries { background: linear-gradient(135deg, #10b981, #14b8a6); }
+    .stat-icon.top-source { background: linear-gradient(135deg, #f59e0b, #eab308); }
+    
+    .stat-info {
+        flex: 1;
+    }
+    
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+    
+    .stat-label {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+    }
+    
+    .map-content {
+        display: grid;
+        grid-template-columns: 1fr 300px;
+        gap: 1.5rem;
+        flex: 1;
+        min-height: 0;
+    }
+    
+    @media (max-width: 1024px) {
+        .map-content {
+            grid-template-columns: 1fr;
+        }
+        
+        .map-sidebar {
+            max-height: 300px;
+        }
+    }
+    
+    #attack-map {
+        width: 100%;
+        height: 100%;
+        min-height: 400px;
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+        z-index: 1;
+    }
+    
+    .map-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        overflow-y: auto;
+    }
+    
+    .sidebar-card {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 1.25rem;
+    }
+    
+    .sidebar-card-title {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-bottom: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    .country-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    
+    .country-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .country-flag {
+        font-size: 1.25rem;
+    }
+    
+    .country-info {
+        flex: 1;
+    }
+    
+    .country-name {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+    
+    .country-attacks {
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+    }
+    
+    .country-bar {
+        width: 60px;
+        height: 6px;
+        background: var(--bg-tertiary);
+        border-radius: 3px;
+        overflow: hidden;
+    }
+    
+    .country-bar-fill {
+        height: 100%;
+        background: var(--accent-gradient);
+        border-radius: 3px;
+        transition: width 0.3s ease;
+    }
+    
+    .chart-container {
+        height: 200px;
+    }
+    
+    /* Leaflet customizations */
+    .leaflet-popup-content-wrapper {
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        border-radius: 12px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+    
+    .leaflet-popup-tip {
+        background: var(--bg-secondary);
+    }
+    
+    .leaflet-popup-content {
+        margin: 12px 16px;
+    }
+    
+    .popup-title {
+        font-weight: 600;
+        font-size: 1rem;
+        margin-bottom: 0.5rem;
+        color: var(--text-primary);
+    }
+    
+    .popup-info {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+        line-height: 1.5;
+    }
+    
+    .popup-count {
+        display: inline-block;
+        background: var(--accent-gradient);
+        color: white;
+        padding: 0.25rem 0.75rem;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-top: 0.5rem;
+    }
+    
+    .attack-marker {
+        background: linear-gradient(135deg, #ef4444, #f97316);
+        border: 2px solid white;
+        border-radius: 50%;
+        box-shadow: 0 2px 8px rgba(239, 68, 68, 0.5);
+    }
+    
+    .marker-cluster-small {
+        background-color: rgba(99, 102, 241, 0.6);
+    }
+    .marker-cluster-small div {
+        background-color: rgba(99, 102, 241, 0.8);
+    }
+    
+    .marker-cluster-medium {
+        background-color: rgba(245, 158, 11, 0.6);
+    }
+    .marker-cluster-medium div {
+        background-color: rgba(245, 158, 11, 0.8);
+    }
+    
+    .marker-cluster-large {
+        background-color: rgba(239, 68, 68, 0.6);
+    }
+    .marker-cluster-large div {
+        background-color: rgba(239, 68, 68, 0.8);
+    }
+    
+    .marker-cluster {
+        background-clip: padding-box;
+        border-radius: 50%;
+    }
+    .marker-cluster div {
+        width: 30px;
+        height: 30px;
+        margin-left: 5px;
+        margin-top: 5px;
+        text-align: center;
+        border-radius: 50%;
+        font: 12px "Inter", sans-serif;
+        font-weight: 600;
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .loading-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: var(--bg-secondary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        border-radius: 12px;
+    }
+    
+    .loading-spinner {
+        width: 40px;
+        height: 40px;
+        border: 3px solid var(--border-color);
+        border-top-color: var(--accent-primary);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+    
+    .empty-state {
+        text-align: center;
+        padding: 3rem;
+        color: var(--text-secondary);
+    }
+    
+    .empty-state-icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+    }
+    
+    .empty-state-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-bottom: 0.5rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="map-container">
+    <div class="map-header">
+        <h1 class="map-title">🌍 Attack Geolocation Map</h1>
+        <div class="map-actions">
+            <button class="map-btn map-btn-secondary" onclick="refreshMap()">
+                🔄 Refresh
+            </button>
+            <button class="map-btn map-btn-secondary" onclick="resetView()">
+                🎯 Reset View
+            </button>
+            <button class="map-btn map-btn-primary" onclick="seedDemoData()">
+                ✨ Seed Demo Data
+            </button>
+        </div>
+    </div>
+    
+    <div class="map-stats">
+        <div class="stat-card">
+            <div class="stat-icon locations">📍</div>
+            <div class="stat-info">
+                <div class="stat-value" id="total-locations">0</div>
+                <div class="stat-label">Unique Locations</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon attacks">⚔️</div>
+            <div class="stat-info">
+                <div class="stat-value" id="total-attacks">0</div>
+                <div class="stat-label">Total Attacks</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon countries">🌐</div>
+            <div class="stat-info">
+                <div class="stat-value" id="total-countries">0</div>
+                <div class="stat-label">Countries</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon top-source">🏆</div>
+            <div class="stat-info">
+                <div class="stat-value" id="top-country">-</div>
+                <div class="stat-label">Top Source</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="map-content">
+        <div style="position: relative;">
+            <div id="attack-map"></div>
+            <div class="loading-overlay" id="map-loading">
+                <div class="loading-spinner"></div>
+            </div>
+        </div>
+        
+        <div class="map-sidebar">
+            <div class="sidebar-card">
+                <h3 class="sidebar-card-title">🏴 Top Attack Sources</h3>
+                <div class="country-list" id="country-list">
+                    <!-- Populated by JavaScript -->
+                </div>
+            </div>
+            
+            <div class="sidebar-card">
+                <h3 class="sidebar-card-title">📊 Attacks by Country</h3>
+                <div class="chart-container">
+                    <canvas id="country-chart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    let map;
+    let markers;
+    let countryChart;
+    let geoData = [];
+    
+    // Country flag emojis (simplified)
+    const countryFlags = {
+        'China': '🇨🇳',
+        'Russia': '🇷🇺',
+        'United States': '🇺🇸',
+        'Germany': '🇩🇪',
+        'Netherlands': '🇳🇱',
+        'Brazil': '🇧🇷',
+        'India': '🇮🇳',
+        'Vietnam': '🇻🇳',
+        'Indonesia': '🇮🇩',
+        'Ukraine': '🇺🇦',
+        'South Korea': '🇰🇷',
+        'Japan': '🇯🇵',
+        'United Kingdom': '🇬🇧',
+        'France': '🇫🇷',
+        'Poland': '🇵🇱',
+        'Iran': '🇮🇷',
+        'Turkey': '🇹🇷',
+        'Pakistan': '🇵🇰',
+        'Romania': '🇷🇴',
+        'Italy': '🇮🇹'
+    };
+    
+    function initMap() {
+        // Initialize the map
+        map = L.map('attack-map', {
+            center: [20, 0],
+            zoom: 2,
+            minZoom: 2,
+            maxZoom: 18,
+            worldCopyJump: true
+        });
+        
+        // Dark theme map tiles
+        const isDark = !document.body.classList.contains('light-theme');
+        const tileUrl = isDark 
+            ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+            : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+        
+        L.tileLayer(tileUrl, {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Initialize marker cluster group
+        markers = L.markerClusterGroup({
+            chunkedLoading: true,
+            spiderfyOnMaxZoom: true,
+            showCoverageOnHover: false,
+            maxClusterRadius: 50
+        });
+        
+        map.addLayer(markers);
+        
+        // Load data
+        loadGeoData();
+    }
+    
+    async function loadGeoData() {
+        document.getElementById('map-loading').style.display = 'flex';
+        
+        try {
+            const response = await fetch('/api/geo');
+            const data = await response.json();
+            
+            if (data.error) {
+                console.error('Error loading geo data:', data.error);
+                return;
+            }
+            
+            geoData = data.locations || [];
+            updateMap();
+            updateStats();
+            updateCountryList();
+            updateChart();
+            
+        } catch (error) {
+            console.error('Failed to load geo data:', error);
+        } finally {
+            document.getElementById('map-loading').style.display = 'none';
+        }
+    }
+    
+    function updateMap() {
+        markers.clearLayers();
+        
+        if (geoData.length === 0) {
+            return;
+        }
+        
+        geoData.forEach(location => {
+            const marker = L.circleMarker([location.latitude, location.longitude], {
+                radius: Math.min(8 + Math.log(location.count) * 3, 20),
+                fillColor: getColorByCount(location.count),
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+            });
+            
+            const popupContent = `
+                <div class="popup-title">${location.city || 'Unknown City'}, ${location.country || 'Unknown'}</div>
+                <div class="popup-info">
+                    <strong>Coordinates:</strong> ${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}<br>
+                    <strong>Unique IPs:</strong> ${location.ips ? location.ips.length : 0}
+                </div>
+                <span class="popup-count">${location.count} attack${location.count > 1 ? 's' : ''}</span>
+            `;
+            
+            marker.bindPopup(popupContent);
+            markers.addLayer(marker);
+        });
+    }
+    
+    function getColorByCount(count) {
+        if (count >= 15) return '#ef4444';
+        if (count >= 10) return '#f97316';
+        if (count >= 5) return '#f59e0b';
+        if (count >= 3) return '#eab308';
+        return '#6366f1';
+    }
+    
+    function updateStats() {
+        const totalLocations = geoData.length;
+        const totalAttacks = geoData.reduce((sum, loc) => sum + loc.count, 0);
+        
+        const countries = new Map();
+        geoData.forEach(loc => {
+            if (loc.country) {
+                countries.set(loc.country, (countries.get(loc.country) || 0) + loc.count);
+            }
+        });
+        
+        const sortedCountries = [...countries.entries()].sort((a, b) => b[1] - a[1]);
+        const topCountry = sortedCountries[0] ? sortedCountries[0][0] : '-';
+        
+        document.getElementById('total-locations').textContent = totalLocations;
+        document.getElementById('total-attacks').textContent = totalAttacks;
+        document.getElementById('total-countries').textContent = countries.size;
+        document.getElementById('top-country').textContent = topCountry;
+    }
+    
+    function updateCountryList() {
+        const countries = new Map();
+        geoData.forEach(loc => {
+            if (loc.country) {
+                countries.set(loc.country, (countries.get(loc.country) || 0) + loc.count);
+            }
+        });
+        
+        const sortedCountries = [...countries.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+        const maxCount = sortedCountries[0] ? sortedCountries[0][1] : 1;
+        
+        const listHtml = sortedCountries.map(([country, count]) => `
+            <div class="country-item">
+                <span class="country-flag">${countryFlags[country] || '🏳️'}</span>
+                <div class="country-info">
+                    <div class="country-name">${country}</div>
+                    <div class="country-attacks">${count} attacks</div>
+                </div>
+                <div class="country-bar">
+                    <div class="country-bar-fill" style="width: ${(count / maxCount) * 100}%"></div>
+                </div>
+            </div>
+        `).join('');
+        
+        document.getElementById('country-list').innerHTML = listHtml || '<div class="empty-state">No data available</div>';
+    }
+    
+    function updateChart() {
+        const countries = new Map();
+        geoData.forEach(loc => {
+            if (loc.country) {
+                countries.set(loc.country, (countries.get(loc.country) || 0) + loc.count);
+            }
+        });
+        
+        const sortedCountries = [...countries.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+        
+        const ctx = document.getElementById('country-chart').getContext('2d');
+        
+        if (countryChart) {
+            countryChart.destroy();
+        }
+        
+        const isDark = !document.body.classList.contains('light-theme');
+        
+        countryChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: sortedCountries.map(([country]) => country),
+                datasets: [{
+                    data: sortedCountries.map(([, count]) => count),
+                    backgroundColor: [
+                        '#6366f1',
+                        '#8b5cf6',
+                        '#ef4444',
+                        '#f97316',
+                        '#10b981',
+                        '#f59e0b'
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            color: isDark ? '#e2e8f0' : '#334155',
+                            padding: 10,
+                            font: { size: 11 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    
+    function refreshMap() {
+        loadGeoData();
+    }
+    
+    function resetView() {
+        map.setView([20, 0], 2);
+    }
+    
+    async function seedDemoData() {
+        const btn = event.target;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Seeding...';
+        
+        try {
+            const response = await fetch('/api/geo/seed-demo', { method: 'POST' });
+            const data = await response.json();
+            
+            if (data.success) {
+                alert(data.message);
+                loadGeoData();
+            } else {
+                alert('Error: ' + (data.error || 'Failed to seed data'));
+            }
+        } catch (error) {
+            alert('Failed to seed demo data: ' + error.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '✨ Seed Demo Data';
+        }
+    }
+    
+    // Handle theme changes
+    const observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+            if (mutation.attributeName === 'class') {
+                // Reinitialize map with new theme
+                if (map) {
+                    const isDark = !document.body.classList.contains('light-theme');
+                    const tileUrl = isDark 
+                        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+                        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+                    
+                    map.eachLayer((layer) => {
+                        if (layer instanceof L.TileLayer) {
+                            map.removeLayer(layer);
+                        }
+                    });
+                    
+                    L.tileLayer(tileUrl, {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                        subdomains: 'abcd',
+                        maxZoom: 19
+                    }).addTo(map);
+                }
+                
+                // Update chart colors
+                if (countryChart) {
+                    updateChart();
+                }
+            }
+        });
+    });
+    
+    observer.observe(document.body, { attributes: true });
+    
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', initMap);
+</script>
+{% endblock %}
+

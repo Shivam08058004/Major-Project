@@ -1,0 +1,588 @@
+{% extends "base.html" %}
+{% set active_page = 'management' %}
+
+{% block title %}Honeypot Management - IoT Honeypot{% endblock %}
+
+{% block extra_css %}
+<style>
+    .service-card {
+        background: var(--bg-card);
+        border-radius: 12px;
+        padding: 25px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    .service-info {
+        flex: 1;
+    }
+    
+    .service-name {
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    
+    .service-details {
+        color: var(--text-secondary);
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+    
+    .service-controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+    }
+    
+    .status-indicator {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        display: inline-block;
+        animation: pulse 2s infinite;
+    }
+    
+    .status-indicator.online {
+        background: var(--accent-green);
+        box-shadow: 0 0 10px var(--accent-green);
+    }
+    
+    .status-indicator.offline {
+        background: var(--accent-red);
+    }
+    
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+    
+    .port-tag {
+        background: var(--bg-secondary);
+        padding: 4px 12px;
+        border-radius: 4px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        color: var(--accent-cyan);
+    }
+    
+    .device-card {
+        background: var(--bg-card);
+        border-radius: 12px;
+        padding: 20px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 15px;
+    }
+    
+    .device-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+    }
+    
+    .device-name {
+        font-size: 16px;
+        font-weight: 600;
+    }
+    
+    .device-specs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 15px;
+        margin-top: 15px;
+    }
+    
+    .spec-item {
+        font-size: 12px;
+    }
+    
+    .spec-label {
+        color: var(--text-muted);
+        margin-bottom: 4px;
+    }
+    
+    .spec-value {
+        color: var(--text-primary);
+        font-family: 'JetBrains Mono', monospace;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h2>Honeypot Management</h2>
+    <div class="header-actions">
+        <button class="btn btn-primary" onclick="showDeployModal()">➕ Deploy New Honeypot</button>
+        <button class="btn btn-secondary" onclick="refreshStatus()">🔄 Refresh Status</button>
+    </div>
+</div>
+
+<!-- System Overview -->
+<div class="stats-grid">
+    <div class="stat-card cyan">
+        <div class="stat-label">Active Protocols</div>
+        <div class="stat-value" id="active-protocols">-</div>
+    </div>
+    <div class="stat-card green">
+        <div class="stat-label">Active Devices</div>
+        <div class="stat-value" id="active-devices">-</div>
+    </div>
+    <div class="stat-card orange">
+        <div class="stat-label">Total Ports</div>
+        <div class="stat-value" id="total-ports">-</div>
+    </div>
+    <div class="stat-card purple">
+        <div class="stat-label">Uptime</div>
+        <div class="stat-value" id="uptime">-</div>
+    </div>
+</div>
+
+<!-- Protocol Handlers Section -->
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">🔌 Protocol Handlers</h3>
+        <span class="badge badge-cyan" id="protocol-count">Loading...</span>
+    </div>
+    
+    <div id="protocols-container">
+        <!-- Protocols will be loaded here -->
+    </div>
+</div>
+
+<!-- Device Emulators Section -->
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">📱 Device Emulators</h3>
+        <span class="badge badge-green" id="device-count">Loading...</span>
+    </div>
+    
+    <div id="devices-container">
+        <!-- Devices will be loaded here -->
+    </div>
+</div>
+
+<!-- Configuration Info -->
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">⚙️ Configuration</h3>
+    </div>
+    <div style="padding: 20px; font-family: 'JetBrains Mono', monospace; font-size: 13px;">
+        <div style="display: grid; grid-template-columns: 200px 1fr; gap: 15px;">
+            <div style="color: var(--text-muted);">Config File:</div>
+            <div>config.yaml</div>
+            
+            <div style="color: var(--text-muted);">Database:</div>
+            <div>./data/honeypot.db</div>
+            
+            <div style="color: var(--text-muted);">Log Level:</div>
+            <div>INFO</div>
+            
+            <div style="color: var(--text-muted);">Dashboard Port:</div>
+            <div>5000</div>
+        </div>
+    </div>
+</div>
+
+<!-- Deploy Modal -->
+<div id="deployModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-card); border-radius: 12px; padding: 40px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <h2>Deploy New Honeypot</h2>
+            <button onclick="closeDeployModal()" style="background: none; border: none; color: var(--text-secondary); font-size: 32px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        
+        <div style="margin-bottom: 30px;">
+            <h3 style="margin-bottom: 15px; font-size: 16px;">Select Honeypot Type</h3>
+            
+            <!-- Protocol Honeypots -->
+            <div style="margin-bottom: 25px;">
+                <h4 style="color: var(--text-muted); font-size: 13px; margin-bottom: 10px;">PROTOCOL HANDLERS</h4>
+                <div id="protocol-options" style="display: grid; gap: 10px;">
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="http">
+                        <span>🌐 HTTP/HTTPS (Port 8080)</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="telnet">
+                        <span>💻 Telnet (Port 2323)</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="ssh">
+                        <span>🔒 SSH (Port 2222)</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="mqtt">
+                        <span>📡 MQTT (Port 1883)</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="ftp">
+                        <span>📁 FTP (Port 2121) - NEW</span>
+                    </label>
+                </div>
+            </div>
+            
+            <!-- Device Emulators -->
+            <div>
+                <h4 style="color: var(--text-muted); font-size: 13px; margin-bottom: 10px;">DEVICE EMULATORS</h4>
+                <div style="display: grid; gap: 10px;">
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="camera">
+                        <span>📷 IP Camera</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="router">
+                        <span>📶 Router</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="smart_home">
+                        <span>🏠 Smart Home Hub</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="nas">
+                        <span>💾 NAS Device - NEW</span>
+                    </label>
+                    <label class="deploy-option">
+                        <input type="radio" name="honeypot-type" value="printer">
+                        <span>🖨️ Network Printer - NEW</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+        
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button class="btn btn-secondary" onclick="closeDeployModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="deployHoneypot()">🚀 Deploy Honeypot</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.deploy-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px;
+    background: var(--bg-secondary);
+    border-radius: 8px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: all 0.2s;
+}
+
+.deploy-option:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent-cyan);
+}
+
+.deploy-option input[type="radio"] {
+    width: 20px;
+    height: 20px;
+}
+
+.deploy-option input[type="radio"]:checked + span {
+    color: var(--accent-cyan);
+    font-weight: 600;
+}
+</style>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Protocol display info (icons and descriptions)
+const protocolDisplay = {
+    'http': { icon: '🌐', displayName: 'HTTP/HTTPS', description: 'Web interface honeypot' },
+    'telnet': { icon: '💻', displayName: 'Telnet', description: 'Shell emulation honeypot' },
+    'ssh': { icon: '🔒', displayName: 'SSH', description: 'Secure shell honeypot' },
+    'mqtt': { icon: '📡', displayName: 'MQTT', description: 'IoT messaging protocol' },
+    'coap': { icon: '🔗', displayName: 'CoAP', description: 'Constrained Application Protocol' },
+    'ftp': { icon: '📁', displayName: 'FTP', description: 'File transfer protocol' }
+};
+
+// Device display info (icons)
+const deviceDisplay = {
+    'ip_camera': { icon: '📷', displayName: 'IP Camera' },
+    'router': { icon: '📶', displayName: 'Router' },
+    'smart_home': { icon: '🏠', displayName: 'Smart Home Hub' },
+    'nas_device': { icon: '💾', displayName: 'NAS Device' },
+    'network_printer': { icon: '🖨️', displayName: 'Network Printer' }
+};
+
+// Store loaded data
+let loadedProtocols = [];
+let loadedDevices = [];
+
+async function loadHoneypots() {
+    try {
+        const response = await fetch('/api/honeypots');
+        const data = await response.json();
+        
+        loadedProtocols = data.protocols || [];
+        loadedDevices = data.devices || [];
+        
+        renderProtocols();
+        renderDevices();
+        updateStats();
+        
+    } catch (e) {
+        console.error('Error loading honeypots:', e);
+        document.getElementById('protocols-container').innerHTML = '<p style="color: var(--accent-red);">Error loading protocols</p>';
+        document.getElementById('devices-container').innerHTML = '<p style="color: var(--accent-red);">Error loading devices</p>';
+    }
+}
+
+function renderProtocols() {
+    const container = document.getElementById('protocols-container');
+    
+    // Filter only enabled protocols
+    const enabledProtocols = loadedProtocols.filter(p => p.enabled);
+    
+    if (enabledProtocols.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-muted); padding: 20px;">No protocol handlers deployed. Click "Deploy New Honeypot" to add one.</p>';
+        document.getElementById('protocol-count').textContent = '0 Protocols';
+        return;
+    }
+    
+    let html = '';
+    enabledProtocols.forEach(protocol => {
+        const display = protocolDisplay[protocol.name] || { icon: '🔌', displayName: protocol.name.toUpperCase(), description: 'Protocol handler' };
+        const status = 'online';
+        const statusText = 'RUNNING';
+        
+        html += `
+            <div class="service-card">
+                <div class="service-info">
+                    <div class="service-name">
+                        <span style="font-size: 24px;">${display.icon}</span>
+                        ${display.displayName}
+                        <span class="status-indicator ${status}"></span>
+                    </div>
+                    <div class="service-details">
+                        <span class="port-tag">Port ${protocol.port}</span>
+                        <span style="margin-left: 15px;">${display.description}</span>
+                    </div>
+                    <div class="service-details" style="margin-top: 8px;">
+                        Status: <span style="color: var(--accent-green); font-weight: 600;">${statusText}</span>
+                    </div>
+                </div>
+                <div class="service-controls">
+                    <button class="btn btn-secondary" onclick="viewLogs('${protocol.name}')" title="View Logs">
+                        📊 Logs
+                    </button>
+                    <button class="btn btn-secondary" onclick="toggleService('${protocol.name}')" title="Stop Service">
+                        ⏸️ Stop
+                    </button>
+                    <button class="btn btn-secondary" style="background: var(--accent-red); color: white;" 
+                            onclick="removeProtocol('${protocol.name}')" 
+                            title="Remove Protocol">
+                        🗑️ Remove
+                    </button>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+    document.getElementById('protocol-count').textContent = `${enabledProtocols.length} Protocols`;
+}
+
+function renderDevices() {
+    const container = document.getElementById('devices-container');
+    
+    // Filter only enabled devices
+    const enabledDevices = loadedDevices.filter(d => d.enabled);
+    
+    if (enabledDevices.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-muted); padding: 20px;">No device emulators deployed. Click "Deploy New Honeypot" to add one.</p>';
+        document.getElementById('device-count').textContent = '0 Devices';
+        return;
+    }
+    
+    let html = '';
+    enabledDevices.forEach(device => {
+        const display = deviceDisplay[device.name] || { icon: '📱', displayName: device.name.replace('_', ' ') };
+        
+        html += `
+            <div class="device-card">
+                <div class="device-header">
+                    <div class="device-name">
+                        <span style="font-size: 20px; margin-right: 10px;">${display.icon}</span>
+                        ${display.displayName}
+                        <span class="badge badge-green" style="margin-left: 10px;">ACTIVE</span>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-secondary" onclick="viewDevice('${device.name}')">
+                            🔍 Details
+                        </button>
+                        <button class="btn btn-secondary" style="background: var(--accent-red); color: white;" 
+                                onclick="removeDevice('${device.name}')">
+                            🗑️ Remove
+                        </button>
+                    </div>
+                </div>
+                <div class="device-specs">
+                    <div class="spec-item">
+                        <div class="spec-label">Brand</div>
+                        <div class="spec-value">${device.brand}</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">Model</div>
+                        <div class="spec-value">${device.model}</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">Firmware</div>
+                        <div class="spec-value">${device.firmware}</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+    document.getElementById('device-count').textContent = `${enabledDevices.length} Devices`;
+}
+
+function updateStats() {
+    const enabledProtocols = loadedProtocols.filter(p => p.enabled).length;
+    const enabledDevices = loadedDevices.filter(d => d.enabled).length;
+    
+    document.getElementById('active-protocols').textContent = enabledProtocols;
+    document.getElementById('active-devices').textContent = enabledDevices;
+    document.getElementById('total-ports').textContent = enabledProtocols + 1; // +1 for dashboard
+    document.getElementById('uptime').textContent = 'Live';
+}
+
+function viewDevice(device) {
+    const dev = loadedDevices.find(d => d.name === device);
+    if (dev) {
+        alert(`Device Details: ${device}\n\nBrand: ${dev.brand}\nModel: ${dev.model}\nFirmware: ${dev.firmware}\nEnabled: ${dev.enabled}\n\nThis device emulator is responding to requests.`);
+    }
+}
+
+function toggleService(protocol) {
+    if (confirm(`Toggle ${protocol.toUpperCase()} service?\n\nThis will update the config and require a restart.`)) {
+        removeProtocol(protocol);
+    }
+}
+
+function viewLogs(protocol) {
+    window.location.href = `/attacks`;
+}
+
+function removeProtocol(protocol) {
+    if (confirm(`Are you sure you want to remove ${protocol.toUpperCase()} protocol honeypot?\n\nThis will:\n- Disable the service\n- Update config.yaml automatically\n- Require a restart to apply`)) {
+        
+        // Call API to remove
+        fetch('/api/honeypot/remove', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({type: protocol, category: 'protocol'})
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                alert(`✅ ${protocol.toUpperCase()} honeypot removed from config!\n\n${data.message}\n\nRestart command:\npython main.py`);
+                setTimeout(() => refreshStatus(), 1000);
+            } else {
+                alert(`❌ Error: ${data.error}`);
+            }
+        })
+        .catch(e => alert(`❌ Error: ${e.message}`));
+    }
+}
+
+function removeDevice(device) {
+    const configKey = device;
+    
+    const display = deviceDisplay[device] || { displayName: device };
+    
+    if (confirm(`Are you sure you want to remove ${display.displayName} emulator?\n\nThis will:\n- Disable the device\n- Update config.yaml automatically\n- Require a restart to apply`)) {
+        
+        fetch('/api/honeypot/remove', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({type: configKey, category: 'device'})
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                alert(`✅ ${display.displayName} removed from config!\n\n${data.message}\n\nRestart command:\npython main.py`);
+                setTimeout(() => refreshStatus(), 1000);
+            } else {
+                alert(`❌ Error: ${data.error}`);
+            }
+        })
+        .catch(e => alert(`❌ Error: ${e.message}`));
+    }
+}
+
+function showDeployModal() {
+    document.getElementById('deployModal').style.display = 'flex';
+}
+
+function closeDeployModal() {
+    document.getElementById('deployModal').style.display = 'none';
+}
+
+function deployHoneypot() {
+    const selected = document.querySelector('input[name="honeypot-type"]:checked');
+    
+    if (!selected) {
+        alert('⚠️ Please select a honeypot type to deploy');
+        return;
+    }
+    
+    const type = selected.value;
+    const typeNames = {
+        'http': 'HTTP/HTTPS Protocol Handler',
+        'telnet': 'Telnet Protocol Handler',
+        'ssh': 'SSH Protocol Handler',
+        'mqtt': 'MQTT Protocol Handler',
+        'ftp': 'FTP Protocol Handler',
+        'camera': 'IP Camera Emulator',
+        'router': 'Router Emulator',
+        'smart_home': 'Smart Home Hub Emulator',
+        'nas': 'NAS Device Emulator',
+        'printer': 'Network Printer Emulator'
+    };
+    
+    closeDeployModal();
+    
+    // Call API to deploy
+    fetch('/api/honeypot/deploy', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({type: type})
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(`✅ ${typeNames[type]} deployed successfully!\n\n${data.message}\n\n📝 Config.yaml has been updated automatically!\n\nRestart the honeypot to activate:\npython main.py`);
+            setTimeout(() => refreshStatus(), 1000);
+        } else {
+            alert(`❌ Deployment failed: ${data.error}`);
+        }
+    })
+    .catch(error => {
+        alert(`❌ Error deploying honeypot: ${error.message}`);
+    });
+}
+
+function refreshStatus() {
+    loadHoneypots();
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    loadHoneypots();
+});
+</script>
+{% endblock %}
+

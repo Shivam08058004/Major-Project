@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% set active_page = 'sessions' %}
+
+{% block title %}Sessions - IoT Honeypot{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h2>Attack Sessions</h2>
+    <div class="header-actions">
+        <button class="btn btn-secondary" onclick="refreshData()">🔄 Refresh</button>
+        <a href="/api/export/csv/sessions" class="btn btn-primary">📥 Export CSV</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Session Log</h3>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Session ID</th>
+                    <th>Start Time</th>
+                    <th>Duration</th>
+                    <th>Source IP</th>
+                    <th>Protocol</th>
+                    <th>Device Type</th>
+                    <th>Commands</th>
+                    <th>Authenticated</th>
+                    <th>Country</th>
+                </tr>
+            </thead>
+            <tbody id="sessions-table">
+                <tr><td colspan="9" style="text-align: center;">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border-color);">
+        <span id="showing-info" style="color: var(--text-muted); font-size: 13px;">Showing 0 sessions</span>
+        <div style="display: flex; gap: 10px;">
+            <button class="btn btn-secondary" id="prev-btn" onclick="prevPage()" disabled>← Previous</button>
+            <button class="btn btn-secondary" id="next-btn" onclick="nextPage()">Next →</button>
+        </div>
+    </div>
+</div>
+
+<!-- Session Commands Modal -->
+<div id="commands-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-card); border-radius: 12px; padding: 30px; max-width: 800px; width: 90%; max-height: 80vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h3 id="modal-title">Session Commands</h3>
+            <button onclick="closeModal()" style="background: none; border: none; color: var(--text-secondary); font-size: 24px; cursor: pointer;">×</button>
+        </div>
+        <div id="commands-list" class="mono" style="background: var(--bg-secondary); padding: 20px; border-radius: 8px; font-size: 13px; line-height: 1.8;">
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 0;
+const pageSize = 50;
+
+async function loadSessions() {
+    try {
+        const offset = currentPage * pageSize;
+        const response = await fetch(`/api/sessions?limit=${pageSize}&offset=${offset}`);
+        const data = await response.json();
+        
+        const sessions = data.sessions || [];
+        const html = sessions.length > 0
+            ? sessions.map(s => `
+                <tr>
+                    <td class="mono" style="font-size: 11px;">${(s.session_id || '-').substring(0, 8)}...</td>
+                    <td style="white-space: nowrap;">${s.start_time || '-'}</td>
+                    <td>${s.duration_seconds ? Math.round(s.duration_seconds) + 's' : '-'}</td>
+                    <td class="mono">${s.source_ip || '-'}</td>
+                    <td><span class="badge badge-cyan">${(s.protocol || '-').toUpperCase()}</span></td>
+                    <td>${s.device_type || '-'}</td>
+                    <td>
+                        ${s.commands_count > 0 
+                            ? `<a href="#" onclick="viewCommands('${s.session_id}'); return false;" style="color: var(--accent-cyan);">${s.commands_count} commands</a>`
+                            : '0'}
+                    </td>
+                    <td>${s.is_authenticated ? '<span class="badge badge-green">Yes</span>' : '<span class="badge badge-red">No</span>'}</td>
+                    <td>${s.country || '-'}</td>
+                </tr>
+            `).join('')
+            : '<tr><td colspan="9" style="text-align: center;">No sessions recorded</td></tr>';
+        
+        document.getElementById('sessions-table').innerHTML = html;
+        document.getElementById('showing-info').textContent = `Showing ${sessions.length} sessions (page ${currentPage + 1})`;
+        
+        document.getElementById('prev-btn').disabled = currentPage === 0;
+        document.getElementById('next-btn').disabled = sessions.length < pageSize;
+    } catch (e) {
+        console.error('Error loading sessions:', e);
+    }
+}
+
+async function viewCommands(sessionId) {
+    try {
+        const response = await fetch(`/api/commands?session_id=${sessionId}&limit=100`);
+        const data = await response.json();
+        
+        const commands = data.commands || [];
+        const html = commands.length > 0
+            ? commands.map(c => `
+                <div style="padding: 8px 0; border-bottom: 1px solid var(--border-color);">
+                    <span style="color: var(--text-muted);">${c.timestamp}</span>
+                    <span style="color: var(--accent-green);">$</span> 
+                    <span style="color: ${c.is_suspicious ? 'var(--accent-red)' : 'var(--text-primary)'}">${c.command}</span>
+                    ${c.is_suspicious ? '<span class="badge badge-red" style="margin-left: 10px;">Suspicious</span>' : ''}
+                </div>
+            `).join('')
+            : '<div style="color: var(--text-muted);">No commands recorded for this session</div>';
+        
+        document.getElementById('modal-title').textContent = `Commands for ${sessionId.substring(0, 8)}...`;
+        document.getElementById('commands-list').innerHTML = html;
+        document.getElementById('commands-modal').style.display = 'flex';
+    } catch (e) {
+        console.error('Error loading commands:', e);
+    }
+}
+
+function closeModal() {
+    document.getElementById('commands-modal').style.display = 'none';
+}
+
+function prevPage() {
+    if (currentPage > 0) {
+        currentPage--;
+        loadSessions();
+    }
+}
+
+function nextPage() {
+    currentPage++;
+    loadSessions();
+}
+
+function refreshData() {
+    loadSessions();
+}
+
+// Close modal on escape key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+});
+
+document.addEventListener('DOMContentLoaded', loadSessions);
+</script>
+{% endblock %}
+

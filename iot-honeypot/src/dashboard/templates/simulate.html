@@ -1,0 +1,1329 @@
+{% extends "base.html" %}
+{% set active_page = 'simulate' %}
+
+{% block title %}Attack Simulator - IoT Honeypot{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Main Layout */
+    .simulator-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+    }
+    
+    /* Attack Control Panel */
+    .control-panel {
+        background: var(--bg-card);
+        border-radius: 16px;
+        padding: 24px;
+        border: 1px solid var(--border-color);
+    }
+    
+    .panel-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+        padding-bottom: 15px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    
+    .panel-header h2 {
+        font-size: 1.3rem;
+        color: var(--text-primary);
+        margin: 0;
+    }
+    
+    .panel-header .icon {
+        font-size: 1.5rem;
+    }
+    
+    /* Quick Attack Grid */
+    .quick-attacks-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-bottom: 24px;
+    }
+    
+    .quick-attack-btn {
+        background: linear-gradient(135deg, var(--bg-hover) 0%, var(--bg-secondary) 100%);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 16px 12px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        text-align: center;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .quick-attack-btn:hover {
+        transform: translateY(-3px);
+        border-color: var(--accent-cyan);
+        box-shadow: 0 8px 25px rgba(0, 212, 255, 0.2);
+    }
+    
+    .quick-attack-btn.active {
+        border-color: var(--accent-red);
+        background: linear-gradient(135deg, rgba(255, 71, 87, 0.2) 0%, var(--bg-secondary) 100%);
+        animation: pulse-border 1.5s infinite;
+    }
+    
+    @keyframes pulse-border {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.4); }
+        50% { box-shadow: 0 0 0 8px rgba(255, 71, 87, 0); }
+    }
+    
+    .quick-attack-btn .icon {
+        font-size: 2rem;
+        margin-bottom: 8px;
+        display: block;
+    }
+    
+    .quick-attack-btn .name {
+        font-size: 0.85rem;
+        color: var(--text-primary);
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+    
+    .quick-attack-btn .port {
+        font-size: 0.7rem;
+        color: var(--accent-cyan);
+        background: rgba(0, 212, 255, 0.1);
+        padding: 2px 8px;
+        border-radius: 10px;
+        display: inline-block;
+    }
+    
+    .quick-attack-btn .status-indicator {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--text-muted);
+    }
+    
+    .quick-attack-btn.active .status-indicator {
+        background: var(--accent-red);
+        animation: blink 0.5s infinite;
+    }
+    
+    .quick-attack-btn.success .status-indicator {
+        background: var(--accent-green);
+    }
+    
+    @keyframes blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.3; }
+    }
+    
+    /* Attack Configuration */
+    .attack-config {
+        background: var(--bg-secondary);
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 20px;
+    }
+    
+    .config-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+    }
+    
+    .config-row:last-child {
+        margin-bottom: 0;
+    }
+    
+    .config-label {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+    
+    .config-value {
+        color: var(--text-primary);
+        font-weight: 600;
+        font-family: 'Courier New', monospace;
+    }
+    
+    .config-value.target {
+        color: var(--accent-red);
+    }
+    
+    /* Launch Button */
+    .launch-section {
+        display: flex;
+        gap: 12px;
+    }
+    
+    .btn-launch {
+        flex: 1;
+        background: linear-gradient(135deg, #ff4757 0%, #ff6b81 100%);
+        border: none;
+        border-radius: 12px;
+        padding: 16px 24px;
+        color: white;
+        font-size: 1rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    
+    .btn-launch:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 30px rgba(255, 71, 87, 0.4);
+    }
+    
+    .btn-launch:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    
+    .btn-launch.attacking {
+        background: linear-gradient(135deg, #ff4757 0%, #c0392b 100%);
+        animation: attack-pulse 0.8s infinite;
+    }
+    
+    @keyframes attack-pulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.6); }
+        50% { box-shadow: 0 0 30px 10px rgba(255, 71, 87, 0.3); }
+    }
+    
+    .btn-full-sim {
+        background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%);
+        border: none;
+        border-radius: 12px;
+        padding: 16px 20px;
+        color: white;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .btn-full-sim:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 30px rgba(168, 85, 247, 0.4);
+    }
+    
+    /* Live Visualization Panel */
+    .visualization-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+    
+    /* Attack Status Card */
+    .status-card {
+        background: var(--bg-card);
+        border-radius: 16px;
+        padding: 24px;
+        border: 1px solid var(--border-color);
+    }
+    
+    .status-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 20px;
+    }
+    
+    .status-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    
+    .status-title h3 {
+        margin: 0;
+        font-size: 1.1rem;
+    }
+    
+    .live-indicator {
+        background: var(--accent-red);
+        color: white;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        animation: live-pulse 1.5s infinite;
+    }
+    
+    .live-indicator.idle {
+        background: var(--text-muted);
+        animation: none;
+    }
+    
+    @keyframes live-pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+    }
+    
+    .live-indicator::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        background: white;
+        border-radius: 50%;
+    }
+    
+    /* Attack Animation */
+    .attack-visualization {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 30px 20px;
+        background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-hover) 100%);
+        border-radius: 12px;
+        margin-bottom: 20px;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .attack-node {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        z-index: 2;
+    }
+    
+    .node-icon {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+        position: relative;
+    }
+    
+    .attacker-icon {
+        background: linear-gradient(135deg, #ff4757 0%, #c0392b 100%);
+        box-shadow: 0 0 30px rgba(255, 71, 87, 0.5);
+    }
+    
+    .attacker-icon.attacking {
+        animation: attacker-pulse 0.5s infinite;
+    }
+    
+    @keyframes attacker-pulse {
+        0%, 100% { transform: scale(1); box-shadow: 0 0 30px rgba(255, 71, 87, 0.5); }
+        50% { transform: scale(1.1); box-shadow: 0 0 50px rgba(255, 71, 87, 0.8); }
+    }
+    
+    .honeypot-icon {
+        background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+        box-shadow: 0 0 30px rgba(0, 212, 255, 0.5);
+    }
+    
+    .honeypot-icon.detecting {
+        animation: detect-pulse 0.3s infinite;
+    }
+    
+    @keyframes detect-pulse {
+        0%, 100% { box-shadow: 0 0 30px rgba(0, 212, 255, 0.5); }
+        50% { box-shadow: 0 0 60px rgba(255, 165, 2, 0.8); }
+    }
+    
+    .node-label {
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+        font-weight: 600;
+    }
+    
+    .node-ip {
+        font-size: 0.8rem;
+        color: var(--accent-cyan);
+        font-family: 'Courier New', monospace;
+    }
+    
+    /* Attack Flow Animation */
+    .attack-flow {
+        flex: 1;
+        height: 4px;
+        background: var(--border-color);
+        margin: 0 20px;
+        position: relative;
+        border-radius: 2px;
+        overflow: visible;
+    }
+    
+    .attack-packets {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        transform: translateY(-50%);
+        display: flex;
+        gap: 30px;
+    }
+    
+    .packet {
+        width: 12px;
+        height: 12px;
+        background: var(--accent-red);
+        border-radius: 50%;
+        box-shadow: 0 0 10px var(--accent-red);
+        animation: packet-flow 1s linear infinite;
+        opacity: 0;
+    }
+    
+    .packet:nth-child(2) { animation-delay: 0.33s; }
+    .packet:nth-child(3) { animation-delay: 0.66s; }
+    
+    @keyframes packet-flow {
+        0% { left: 0; opacity: 0; }
+        10% { opacity: 1; }
+        90% { opacity: 1; }
+        100% { left: calc(100% - 12px); opacity: 0; }
+    }
+    
+    .attack-flow.idle .packet {
+        animation: none;
+        opacity: 0;
+    }
+    
+    /* Stats Grid */
+    .attack-stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+    
+    .stat-item {
+        background: var(--bg-secondary);
+        border-radius: 10px;
+        padding: 15px;
+        text-align: center;
+    }
+    
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        font-family: 'Courier New', monospace;
+    }
+    
+    .stat-value.success { color: var(--accent-green); }
+    .stat-value.failed { color: var(--accent-red); }
+    .stat-value.warning { color: var(--accent-orange); }
+    
+    .stat-label {
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+        margin-top: 5px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    
+    /* Terminal Console */
+    .terminal-card {
+        background: #0d1117;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid #30363d;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .terminal-header {
+        background: #161b22;
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        border-bottom: 1px solid #30363d;
+    }
+    
+    .terminal-dots {
+        display: flex;
+        gap: 6px;
+    }
+    
+    .terminal-dots span {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+    }
+    
+    .terminal-dots .red { background: #ff5f56; }
+    .terminal-dots .yellow { background: #ffbd2e; }
+    .terminal-dots .green { background: #27ca40; }
+    
+    .terminal-title {
+        flex: 1;
+        text-align: center;
+        color: #8b949e;
+        font-size: 0.85rem;
+        font-family: 'Courier New', monospace;
+    }
+    
+    .terminal-actions {
+        display: flex;
+        gap: 8px;
+    }
+    
+    .terminal-actions button {
+        background: transparent;
+        border: 1px solid #30363d;
+        color: #8b949e;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    
+    .terminal-actions button:hover {
+        background: #30363d;
+        color: #f0f6fc;
+    }
+    
+    .terminal-body {
+        padding: 16px;
+        font-family: 'Fira Code', 'Courier New', monospace;
+        font-size: 0.85rem;
+        line-height: 1.6;
+        color: #c9d1d9;
+        height: 350px;
+        overflow-y: auto;
+        scroll-behavior: smooth;
+    }
+    
+    .terminal-body::-webkit-scrollbar {
+        width: 8px;
+    }
+    
+    .terminal-body::-webkit-scrollbar-track {
+        background: #0d1117;
+    }
+    
+    .terminal-body::-webkit-scrollbar-thumb {
+        background: #30363d;
+        border-radius: 4px;
+    }
+    
+    .terminal-line {
+        margin-bottom: 4px;
+        display: flex;
+        gap: 8px;
+        animation: line-appear 0.2s ease-out;
+    }
+    
+    @keyframes line-appear {
+        from { opacity: 0; transform: translateX(-10px); }
+        to { opacity: 1; transform: translateX(0); }
+    }
+    
+    .terminal-line .time {
+        color: #6e7681;
+        min-width: 80px;
+    }
+    
+    .terminal-line .level {
+        min-width: 70px;
+        font-weight: 600;
+    }
+    
+    .terminal-line .level.info { color: #58a6ff; }
+    .terminal-line .level.warn { color: #d29922; }
+    .terminal-line .level.error { color: #f85149; }
+    .terminal-line .level.success { color: #3fb950; }
+    .terminal-line .level.attack { color: #ff7b72; }
+    
+    .terminal-line .message { color: #c9d1d9; }
+    .terminal-line .highlight { color: #ffa657; }
+    .terminal-line .ip { color: #a5d6ff; }
+    .terminal-line .cred { color: #7ee787; }
+    
+    .terminal-cursor {
+        display: inline-block;
+        width: 8px;
+        height: 16px;
+        background: #58a6ff;
+        animation: cursor-blink 1s infinite;
+        margin-left: 4px;
+        vertical-align: middle;
+    }
+    
+    @keyframes cursor-blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+    }
+    
+    /* Progress Bar */
+    .attack-progress {
+        margin-top: 20px;
+    }
+    
+    .progress-header {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+    
+    .progress-label {
+        color: var(--text-secondary);
+        font-size: 0.85rem;
+    }
+    
+    .progress-value {
+        color: var(--text-primary);
+        font-weight: 600;
+        font-family: 'Courier New', monospace;
+    }
+    
+    .progress-bar {
+        height: 8px;
+        background: var(--bg-secondary);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    
+    .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent-red) 0%, var(--accent-orange) 100%);
+        border-radius: 4px;
+        transition: width 0.3s ease;
+        position: relative;
+    }
+    
+    .progress-fill::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.3) 50%, transparent 100%);
+        animation: shimmer 1.5s infinite;
+    }
+    
+    @keyframes shimmer {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(100%); }
+    }
+    
+    /* Attack History */
+    .history-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 200px;
+        overflow-y: auto;
+    }
+    
+    .history-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        background: var(--bg-secondary);
+        border-radius: 8px;
+        font-size: 0.85rem;
+    }
+    
+    .history-item .icon {
+        font-size: 1.2rem;
+    }
+    
+    .history-item .details {
+        flex: 1;
+    }
+    
+    .history-item .attack-name {
+        color: var(--text-primary);
+        font-weight: 600;
+    }
+    
+    .history-item .attack-time {
+        color: var(--text-muted);
+        font-size: 0.75rem;
+    }
+    
+    .history-item .result {
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    
+    .history-item .result.success {
+        background: rgba(0, 255, 136, 0.15);
+        color: var(--accent-green);
+    }
+    
+    .history-item .result.partial {
+        background: rgba(255, 165, 2, 0.15);
+        color: var(--accent-orange);
+    }
+    
+    /* Responsive */
+    @media (max-width: 1200px) {
+        .simulator-container {
+            grid-template-columns: 1fr;
+        }
+        
+        .quick-attacks-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    
+    @media (max-width: 768px) {
+        .quick-attacks-grid {
+            grid-template-columns: 1fr;
+        }
+        
+        .attack-stats {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="simulator-container">
+    <!-- Left Panel - Attack Controls -->
+    <div class="control-panel">
+        <div class="panel-header">
+            <span class="icon">🎯</span>
+            <h2>Attack Control Center</h2>
+        </div>
+        
+        <!-- Quick Attack Buttons -->
+        <h4 style="color: var(--text-secondary); margin-bottom: 12px; font-size: 0.9rem;">SELECT ATTACK VECTOR</h4>
+        <div class="quick-attacks-grid">
+            <button class="quick-attack-btn" data-attack="brute_force" data-port="8080,2323,2222">
+                <span class="status-indicator"></span>
+                <span class="icon">🔓</span>
+                <span class="name">Brute Force</span>
+                <span class="port">Multi-Port</span>
+            </button>
+            
+            <button class="quick-attack-btn" data-attack="mirai" data-port="2323">
+                <span class="status-indicator"></span>
+                <span class="icon">🦠</span>
+                <span class="name">Mirai Botnet</span>
+                <span class="port">Telnet :2323</span>
+            </button>
+            
+            <button class="quick-attack-btn" data-attack="ssh_scan" data-port="2222">
+                <span class="status-indicator"></span>
+                <span class="icon">🔑</span>
+                <span class="name">SSH Scan</span>
+                <span class="port">SSH :2222</span>
+            </button>
+            
+            <button class="quick-attack-btn" data-attack="mqtt_exploit" data-port="1883">
+                <span class="status-indicator"></span>
+                <span class="icon">📡</span>
+                <span class="name">MQTT Exploit</span>
+                <span class="port">MQTT :1883</span>
+            </button>
+            
+            <button class="quick-attack-btn" data-attack="web_probe" data-port="8080">
+                <span class="status-indicator"></span>
+                <span class="icon">🌐</span>
+                <span class="name">Web Probe</span>
+                <span class="port">HTTP :8080</span>
+            </button>
+            
+            <button class="quick-attack-btn" data-attack="camera_probe" data-port="8080">
+                <span class="status-indicator"></span>
+                <span class="icon">📷</span>
+                <span class="name">Camera Probe</span>
+                <span class="port">HTTP :8080</span>
+            </button>
+        </div>
+        
+        <!-- Attack Configuration -->
+        <div class="attack-config">
+            <h4 style="color: var(--text-secondary); margin-bottom: 12px; font-size: 0.85rem;">⚙️ ATTACK CONFIGURATION</h4>
+            <div class="config-row">
+                <span class="config-label">Target Host</span>
+                <span class="config-value target" id="configTarget">127.0.0.1</span>
+            </div>
+            <div class="config-row">
+                <span class="config-label">Target Port(s)</span>
+                <span class="config-value" id="configPort">-</span>
+            </div>
+            <div class="config-row">
+                <span class="config-label">Attack Type</span>
+                <span class="config-value" id="configType">Not Selected</span>
+            </div>
+            <div class="config-row">
+                <span class="config-label">Payload</span>
+                <span class="config-value" id="configPayload">-</span>
+            </div>
+        </div>
+        
+        <!-- Launch Buttons -->
+        <div class="launch-section">
+            <button class="btn-launch" id="launchBtn" disabled>
+                <span class="btn-icon">🚀</span>
+                <span class="btn-text">Launch Attack</span>
+            </button>
+            <button class="btn-full-sim" id="fullSimBtn">
+                <span>⚡</span>
+                <span>Full Sim</span>
+            </button>
+        </div>
+        
+        <!-- Attack Progress -->
+        <div class="attack-progress" id="progressSection" style="display: none;">
+            <div class="progress-header">
+                <span class="progress-label">Attack Progress</span>
+                <span class="progress-value" id="progressValue">0%</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+            </div>
+        </div>
+        
+        <!-- Attack History -->
+        <div style="margin-top: 24px;">
+            <h4 style="color: var(--text-secondary); margin-bottom: 12px; font-size: 0.85rem;">📜 RECENT ATTACKS</h4>
+            <div class="history-list" id="historyList">
+                <div style="color: var(--text-muted); text-align: center; padding: 20px;">
+                    No attacks executed yet
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Right Panel - Live Visualization -->
+    <div class="visualization-panel">
+        <!-- Attack Status Card -->
+        <div class="status-card">
+            <div class="status-header">
+                <div class="status-title">
+                    <span style="font-size: 1.3rem;">📊</span>
+                    <h3>Live Attack Monitor</h3>
+                </div>
+                <div class="live-indicator idle" id="liveIndicator">
+                    <span>STANDBY</span>
+                </div>
+            </div>
+            
+            <!-- Attack Visualization -->
+            <div class="attack-visualization">
+                <div class="attack-node">
+                    <div class="node-icon attacker-icon" id="attackerNode">
+                        👤
+                    </div>
+                    <span class="node-label">Attacker</span>
+                    <span class="node-ip" id="attackerIP">192.168.1.100</span>
+                </div>
+                
+                <div class="attack-flow idle" id="attackFlow">
+                    <div class="attack-packets">
+                        <div class="packet"></div>
+                        <div class="packet"></div>
+                        <div class="packet"></div>
+                    </div>
+                </div>
+                
+                <div class="attack-node">
+                    <div class="node-icon honeypot-icon" id="honeypotNode">
+                        🍯
+                    </div>
+                    <span class="node-label">Honeypot</span>
+                    <span class="node-ip">127.0.0.1</span>
+                </div>
+            </div>
+            
+            <!-- Attack Stats -->
+            <div class="attack-stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="statAttempts">0</div>
+                    <div class="stat-label">Attempts</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value success" id="statSuccess">0</div>
+                    <div class="stat-label">Success</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value failed" id="statFailed">0</div>
+                    <div class="stat-label">Failed</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value warning" id="statAlerts">0</div>
+                    <div class="stat-label">Alerts</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Terminal Console -->
+        <div class="terminal-card">
+            <div class="terminal-header">
+                <div class="terminal-dots">
+                    <span class="red"></span>
+                    <span class="yellow"></span>
+                    <span class="green"></span>
+                </div>
+                <div class="terminal-title">attack-console@honeypot:~</div>
+                <div class="terminal-actions">
+                    <button onclick="clearConsole()">Clear</button>
+                    <button onclick="exportLogs()">Export</button>
+                </div>
+            </div>
+            <div class="terminal-body" id="terminalBody">
+                <div class="terminal-line">
+                    <span class="level info">[INFO]</span>
+                    <span class="message">IoT Honeypot Attack Simulator v1.0</span>
+                </div>
+                <div class="terminal-line">
+                    <span class="level info">[INFO]</span>
+                    <span class="message">System initialized. Waiting for attack commands...</span>
+                </div>
+                <div class="terminal-line">
+                    <span class="level info">[INFO]</span>
+                    <span class="message">Honeypot services: <span class="highlight">SSH, Telnet, HTTP, MQTT, CoAP</span></span>
+                </div>
+                <div class="terminal-line">
+                    <span class="message">$ <span class="terminal-cursor"></span></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // State
+    let selectedAttack = null;
+    let isAttacking = false;
+    let attackHistory = [];
+    let stats = { attempts: 0, success: 0, failed: 0, alerts: 0 };
+    
+    // Attack configurations
+    const attackConfigs = {
+        'brute_force': {
+            name: 'Credential Brute Force',
+            icon: '🔓',
+            ports: '8080, 2323, 2222',
+            payload: 'Dictionary Attack (500+ credentials)',
+            apiType: 'bruteforce'
+        },
+        'mirai': {
+            name: 'Mirai Botnet Simulation',
+            icon: '🦠',
+            ports: '2323',
+            payload: 'Mirai Default Credentials + Malware',
+            apiType: 'telnet_mirai'
+        },
+        'ssh_scan': {
+            name: 'SSH Vulnerability Scan',
+            icon: '🔑',
+            ports: '2222',
+            payload: 'SSH Brute Force (root/admin)',
+            apiType: 'ssh_scan'
+        },
+        'mqtt_exploit': {
+            name: 'MQTT Protocol Exploit',
+            icon: '📡',
+            ports: '1883',
+            payload: 'Topic Injection + Subscribe All',
+            apiType: 'mqtt_exploit'
+        },
+        'web_probe': {
+            name: 'Web Interface Probe',
+            icon: '🌐',
+            ports: '8080',
+            payload: 'Directory Traversal + CGI Scan',
+            apiType: 'web_probe'
+        },
+        'camera_probe': {
+            name: 'IP Camera Discovery',
+            icon: '📷',
+            ports: '8080',
+            payload: 'ONVIF + RTSP Enumeration',
+            apiType: 'camera_probe'
+        }
+    };
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+        // Bind quick attack buttons
+        document.querySelectorAll('.quick-attack-btn').forEach(btn => {
+            btn.addEventListener('click', () => selectAttack(btn));
+        });
+        
+        // Bind launch button
+        document.getElementById('launchBtn').addEventListener('click', launchAttack);
+        document.getElementById('fullSimBtn').addEventListener('click', runFullSimulation);
+    });
+    
+    // Select attack
+    function selectAttack(btn) {
+        if (isAttacking) return;
+        
+        // Remove previous selection
+        document.querySelectorAll('.quick-attack-btn').forEach(b => {
+            b.classList.remove('active');
+            b.classList.remove('success');
+        });
+        
+        // Select new
+        btn.classList.add('active');
+        selectedAttack = btn.dataset.attack;
+        
+        // Update config display
+        const config = attackConfigs[selectedAttack];
+        document.getElementById('configPort').textContent = config.ports;
+        document.getElementById('configType').textContent = config.name;
+        document.getElementById('configPayload').textContent = config.payload;
+        
+        // Enable launch button
+        document.getElementById('launchBtn').disabled = false;
+        
+        // Log to console
+        logTerminal('info', `Attack selected: <span class="highlight">${config.name}</span>`);
+        logTerminal('info', `Target ports: <span class="highlight">${config.ports}</span>`);
+    }
+    
+    // Launch attack
+    async function launchAttack() {
+        if (!selectedAttack || isAttacking) return;
+        
+        isAttacking = true;
+        const config = attackConfigs[selectedAttack];
+        const startTime = new Date();
+        
+        // Update UI state
+        document.getElementById('launchBtn').disabled = true;
+        document.getElementById('launchBtn').classList.add('attacking');
+        document.getElementById('launchBtn').querySelector('.btn-text').textContent = 'ATTACKING...';
+        
+        // Show progress
+        document.getElementById('progressSection').style.display = 'block';
+        
+        // Update live indicator
+        const liveIndicator = document.getElementById('liveIndicator');
+        liveIndicator.classList.remove('idle');
+        liveIndicator.innerHTML = '<span>ATTACKING</span>';
+        
+        // Start animations
+        document.getElementById('attackerNode').classList.add('attacking');
+        document.getElementById('honeypotNode').classList.add('detecting');
+        document.getElementById('attackFlow').classList.remove('idle');
+        
+        // Log attack start
+        logTerminal('attack', `═══════════════════════════════════════════`);
+        logTerminal('attack', `INITIATING ${config.name.toUpperCase()}`);
+        logTerminal('attack', `═══════════════════════════════════════════`);
+        logTerminal('info', `Target: <span class="ip">127.0.0.1:${config.ports}</span>`);
+        logTerminal('info', `Payload: ${config.payload}`);
+        logTerminal('info', `Starting attack sequence...`);
+        
+        // Simulate progress updates
+        let progress = 0;
+        const progressInterval = setInterval(() => {
+            progress += Math.random() * 15;
+            if (progress > 95) progress = 95;
+            updateProgress(progress);
+            
+            // Random log messages during attack
+            if (Math.random() > 0.5) {
+                const messages = getRandomAttackMessages(selectedAttack);
+                logTerminal(messages.level, messages.text);
+                
+                // Update stats
+                if (messages.level === 'success') {
+                    stats.success++;
+                    document.getElementById('statSuccess').textContent = stats.success;
+                } else if (messages.level === 'error') {
+                    stats.failed++;
+                    document.getElementById('statFailed').textContent = stats.failed;
+                }
+                stats.attempts++;
+                document.getElementById('statAttempts').textContent = stats.attempts;
+            }
+        }, 400);
+        
+        try {
+            // Make actual API call
+            const response = await fetch('/api/simulate/attack', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ attack_type: config.apiType })
+            });
+            
+            const result = await response.json();
+            
+            clearInterval(progressInterval);
+            updateProgress(100);
+            
+            // Process results
+            if (result.success) {
+                logTerminal('success', `═══════════════════════════════════════════`);
+                logTerminal('success', `ATTACK COMPLETED SUCCESSFULLY`);
+                logTerminal('success', `═══════════════════════════════════════════`);
+                
+                // Display results from API
+                if (result.results && Array.isArray(result.results)) {
+                    result.results.forEach(r => {
+                        if (r.success) {
+                            logTerminal('success', `✓ ${r.message}`);
+                            stats.success++;
+                        } else if (r.error) {
+                            logTerminal('error', `✗ ${r.message}`);
+                            stats.failed++;
+                        } else {
+                            logTerminal('info', r.message);
+                        }
+                        stats.attempts++;
+                    });
+                }
+                
+                // Update stats display
+                document.getElementById('statAttempts').textContent = stats.attempts;
+                document.getElementById('statSuccess').textContent = stats.success;
+                document.getElementById('statFailed').textContent = stats.failed;
+                
+                if (result.stats) {
+                    logTerminal('info', `Total Attempts: <span class="highlight">${result.stats.attempts || 0}</span>`);
+                    logTerminal('info', `Successful: <span class="cred">${result.stats.successes || 0}</span>`);
+                }
+                
+                // Add to history
+                addToHistory(config, 'success', startTime);
+                
+                // Update button status
+                document.querySelector(`.quick-attack-btn[data-attack="${selectedAttack}"]`).classList.add('success');
+            } else {
+                logTerminal('error', `Attack failed: ${result.error || 'Unknown error'}`);
+                addToHistory(config, 'partial', startTime);
+            }
+            
+            // Trigger alert
+            stats.alerts++;
+            document.getElementById('statAlerts').textContent = stats.alerts;
+            
+        } catch (error) {
+            clearInterval(progressInterval);
+            logTerminal('error', `Connection error: ${error.message}`);
+            addToHistory(config, 'partial', startTime);
+        }
+        
+        // Reset UI
+        setTimeout(() => {
+            isAttacking = false;
+            document.getElementById('launchBtn').disabled = false;
+            document.getElementById('launchBtn').classList.remove('attacking');
+            document.getElementById('launchBtn').querySelector('.btn-text').textContent = 'Launch Attack';
+            
+            liveIndicator.classList.add('idle');
+            liveIndicator.innerHTML = '<span>STANDBY</span>';
+            
+            document.getElementById('attackerNode').classList.remove('attacking');
+            document.getElementById('honeypotNode').classList.remove('detecting');
+            document.getElementById('attackFlow').classList.add('idle');
+            
+            logTerminal('info', `Ready for next attack...`);
+        }, 1500);
+    }
+    
+    // Full simulation
+    async function runFullSimulation() {
+        if (isAttacking) return;
+        
+        logTerminal('attack', `═══════════════════════════════════════════`);
+        logTerminal('attack', `FULL SIMULATION - ALL ATTACK VECTORS`);
+        logTerminal('attack', `═══════════════════════════════════════════`);
+        
+        const attacks = Object.keys(attackConfigs);
+        
+        for (const attack of attacks) {
+            const btn = document.querySelector(`.quick-attack-btn[data-attack="${attack}"]`);
+            selectAttack(btn);
+            await new Promise(resolve => setTimeout(resolve, 500));
+            await launchAttack();
+            await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+        
+        logTerminal('success', `═══════════════════════════════════════════`);
+        logTerminal('success', `FULL SIMULATION COMPLETED`);
+        logTerminal('success', `Total Attacks: ${attacks.length}`);
+        logTerminal('success', `═══════════════════════════════════════════`);
+    }
+    
+    // Helper: Log to terminal
+    function logTerminal(level, message) {
+        const terminal = document.getElementById('terminalBody');
+        const time = new Date().toLocaleTimeString('en-US', { hour12: false });
+        
+        // Remove cursor line
+        const cursorLine = terminal.querySelector('.terminal-line:last-child');
+        if (cursorLine && cursorLine.innerHTML.includes('terminal-cursor')) {
+            cursorLine.remove();
+        }
+        
+        const line = document.createElement('div');
+        line.className = 'terminal-line';
+        line.innerHTML = `
+            <span class="time">${time}</span>
+            <span class="level ${level}">[${level.toUpperCase()}]</span>
+            <span class="message">${message}</span>
+        `;
+        terminal.appendChild(line);
+        
+        // Add cursor back
+        const cursorDiv = document.createElement('div');
+        cursorDiv.className = 'terminal-line';
+        cursorDiv.innerHTML = '<span class="message">$ <span class="terminal-cursor"></span></span>';
+        terminal.appendChild(cursorDiv);
+        
+        // Auto scroll
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+    
+    // Helper: Update progress
+    function updateProgress(percent) {
+        document.getElementById('progressValue').textContent = `${Math.round(percent)}%`;
+        document.getElementById('progressFill').style.width = `${percent}%`;
+    }
+    
+    // Helper: Add to history
+    function addToHistory(config, result, startTime) {
+        const historyList = document.getElementById('historyList');
+        
+        // Clear placeholder
+        if (historyList.querySelector('div[style]')) {
+            historyList.innerHTML = '';
+        }
+        
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.innerHTML = `
+            <span class="icon">${config.icon}</span>
+            <div class="details">
+                <div class="attack-name">${config.name}</div>
+                <div class="attack-time">${startTime.toLocaleTimeString()}</div>
+            </div>
+            <span class="result ${result}">${result === 'success' ? 'Success' : 'Partial'}</span>
+        `;
+        historyList.insertBefore(item, historyList.firstChild);
+        
+        // Keep only last 5
+        while (historyList.children.length > 5) {
+            historyList.removeChild(historyList.lastChild);
+        }
+    }
+    
+    // Helper: Get random attack messages
+    function getRandomAttackMessages(attackType) {
+        const messages = {
+            'brute_force': [
+                { level: 'info', text: 'Trying credentials: <span class="cred">admin:admin</span>' },
+                { level: 'error', text: 'Authentication failed: <span class="cred">root:password</span>' },
+                { level: 'success', text: 'Valid credentials found: <span class="cred">admin:1234</span>' },
+                { level: 'info', text: 'Testing: <span class="cred">user:user123</span>' },
+                { level: 'error', text: 'Access denied: <span class="cred">guest:guest</span>' },
+            ],
+            'mirai': [
+                { level: 'info', text: 'Scanning for Telnet service...' },
+                { level: 'success', text: 'Telnet open on <span class="ip">127.0.0.1:2323</span>' },
+                { level: 'info', text: 'Sending Mirai payload...' },
+                { level: 'warn', text: 'Attempting malware download simulation' },
+                { level: 'info', text: 'Trying: <span class="cred">root:xc3511</span>' },
+            ],
+            'ssh_scan': [
+                { level: 'info', text: 'SSH handshake with <span class="ip">127.0.0.1:2222</span>' },
+                { level: 'error', text: 'Key exchange failed' },
+                { level: 'info', text: 'Trying password: <span class="cred">root</span>' },
+                { level: 'success', text: 'SSH banner: <span class="highlight">SSH-2.0-OpenSSH</span>' },
+                { level: 'info', text: 'Enumerating users...' },
+            ],
+            'mqtt_exploit': [
+                { level: 'info', text: 'Connecting to MQTT broker...' },
+                { level: 'success', text: 'Connected! Client ID: <span class="highlight">attacker_001</span>' },
+                { level: 'info', text: 'Subscribing to <span class="highlight">#</span> (all topics)' },
+                { level: 'warn', text: 'Publishing to <span class="highlight">device/command</span>' },
+                { level: 'info', text: 'Intercepting messages...' },
+            ],
+            'web_probe': [
+                { level: 'info', text: 'Probing <span class="ip">/admin</span>' },
+                { level: 'error', text: '404 - <span class="ip">/config.php</span>' },
+                { level: 'success', text: '200 OK - <span class="ip">/login.html</span>' },
+                { level: 'info', text: 'Testing <span class="ip">/cgi-bin/</span>' },
+                { level: 'warn', text: 'Found: <span class="ip">/HNAP1/</span>' },
+            ],
+            'camera_probe': [
+                { level: 'info', text: 'Scanning for IP cameras...' },
+                { level: 'success', text: 'Found: <span class="ip">/onvif/device_service</span>' },
+                { level: 'info', text: 'Checking RTSP stream...' },
+                { level: 'warn', text: 'Attempting default credentials' },
+                { level: 'success', text: 'Camera model: <span class="highlight">HiWatch DS-2CD</span>' },
+            ],
+        };
+        
+        const attackMessages = messages[attackType] || messages['brute_force'];
+        return attackMessages[Math.floor(Math.random() * attackMessages.length)];
+    }
+    
+    // Clear console
+    function clearConsole() {
+        const terminal = document.getElementById('terminalBody');
+        terminal.innerHTML = `
+            <div class="terminal-line">
+                <span class="level info">[INFO]</span>
+                <span class="message">Console cleared</span>
+            </div>
+            <div class="terminal-line">
+                <span class="message">$ <span class="terminal-cursor"></span></span>
+            </div>
+        `;
+        
+        // Reset stats
+        stats = { attempts: 0, success: 0, failed: 0, alerts: 0 };
+        document.getElementById('statAttempts').textContent = '0';
+        document.getElementById('statSuccess').textContent = '0';
+        document.getElementById('statFailed').textContent = '0';
+        document.getElementById('statAlerts').textContent = '0';
+    }
+    
+    // Export logs
+    function exportLogs() {
+        const terminal = document.getElementById('terminalBody');
+        const lines = terminal.querySelectorAll('.terminal-line');
+        let text = 'IoT Honeypot Attack Logs\n';
+        text += '========================\n';
+        text += `Exported: ${new Date().toISOString()}\n\n`;
+        
+        lines.forEach(line => {
+            text += line.textContent.trim() + '\n';
+        });
+        
+        const blob = new Blob([text], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `attack-logs-${Date.now()}.txt`;
+        a.click();
+        
+        logTerminal('success', 'Logs exported successfully');
+    }
+</script>
+{% endblock %}
+

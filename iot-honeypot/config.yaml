@@ -1,0 +1,114 @@
+general:
+  name: IoT Honeypot
+  version: 1.0.0
+  log_level: INFO
+  data_dir: ./data
+protocols:
+  http:
+    enabled: true
+    port: 8080
+    ssl_enabled: false
+    ssl_port: 8443
+  telnet:
+    enabled: true
+    port: 2323
+    banner: BusyBox v1.29.3 built-in shell (ash)
+  ssh:
+    enabled: true
+    port: 2222
+    banner: SSH-2.0-OpenSSH_7.4
+    host_key: ./keys/ssh_host_key
+  mqtt:
+    enabled: true
+    port: 1883
+    ssl_port: 8883
+  coap:
+    enabled: true
+    port: 5683
+  ftp:
+    enabled: false
+    port: 2121
+devices:
+  ip_camera:
+    enabled: true
+    brand: HiWatch
+    model: DS-2CD2043G0-I
+    firmware: V5.6.5
+    default_credentials:
+    - username: admin
+      password: admin
+    - username: admin
+      password: '12345'
+    - username: root
+      password: root
+  router:
+    enabled: true
+    brand: TP-Link
+    model: TL-WR841N
+    firmware: 3.16.9
+    default_credentials:
+    - username: admin
+      password: admin
+    - username: user
+      password: user
+  smart_home:
+    enabled: true
+    brand: SmartLife
+    model: Hub-v2
+    firmware: 2.1.0
+    default_credentials:
+    - username: admin
+      password: smartlife
+  nas_device:
+    enabled: true
+    brand: Synology
+    model: DS220+
+    firmware: DSM 7.0
+    default_credentials:
+    - username: admin
+      password: admin
+    - username: admin
+      password: ''
+database:
+  type: sqlite
+  path: ./data/honeypot.db
+logging:
+  file: ./logs/honeypot.log
+  max_size_mb: 100
+  backup_count: 5
+  format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+geolocation:
+  enabled: true
+  database_path: ./data/GeoLite2-City.mmdb
+  fallback_api: http://ip-api.com/json/{ip}
+alerts:
+  enabled: true
+  email:
+    enabled: false
+    smtp_server: smtp.gmail.com
+    smtp_port: 587
+    username: ''
+    password: ''
+    recipient: ''
+  webhook:
+    enabled: false
+    url: ''
+  thresholds:
+    login_attempts: 5
+    attack_frequency: 10
+    suspicious_commands:
+    - wget
+    - curl
+    - tftp
+    - chmod
+    - rm -rf
+    - /bin/busybox
+dashboard:
+  enabled: true
+  host: 127.0.0.1
+  port: 5000
+  secret_key: change-this-secret-key-in-production
+rate_limiting:
+  enabled: true
+  max_connections_per_ip: 100
+  window_seconds: 60

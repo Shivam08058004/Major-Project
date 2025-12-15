@@ -1,0 +1,3 @@
+   taskkill /F /IM python.exe
+   cd "C:\Users\Shivam\OneDrive\Desktop\Major Project\iot-honeypot"
+   python main.py
